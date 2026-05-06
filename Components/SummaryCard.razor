@@ -1,0 +1,45 @@
+@* Color options: green, blue, indigo, emerald, red, amber *@
+
+<div style="background-color:var(--bg-surface);border-radius:12px;padding:18px;border:1px solid var(--border);border-left:3px solid @AccentColor;position:relative;overflow:hidden;">
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:10px;">
+        <span style="font-family:'Outfit',sans-serif;font-size:0.7rem;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.08em;">@Label</span>
+        <span style="font-size:1rem;opacity:0.6;">@Icon</span>
+    </div>
+    <div style="font-family:'Outfit',sans-serif;font-size:1.5rem;font-weight:600;color:@ValueColor;letter-spacing:-0.02em;line-height:1.1;">
+        @Value.ToString("C")
+    </div>
+    @if (!string.IsNullOrEmpty(Subtext))
+    {
+        <div style="font-size:0.7rem;color:var(--text-muted);margin-top:5px;">@Subtext</div>
+    }
+</div>
+
+@code {
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public decimal Value { get; set; }
+    [Parameter] public string Color { get; set; } = "blue";
+    [Parameter] public string Icon { get; set; } = "";
+    [Parameter] public string Subtext { get; set; } = "";
+
+    private string AccentColor => Color switch
+    {
+        "green"   => "var(--accent-green)",
+        "emerald" => "var(--accent-green)",
+        "blue"    => "var(--accent-blue)",
+        "indigo"  => "var(--accent-blue)",
+        "red"     => "var(--accent-red)",
+        "amber"   => "var(--accent-amber)",
+        _         => "var(--border-strong)"
+    };
+
+    private string ValueColor => Color switch
+    {
+        "green"   => "var(--accent-green)",
+        "emerald" => "var(--accent-green)",
+        "blue"    => "var(--accent-blue)",
+        "indigo"  => "var(--accent-blue)",
+        "red"     => "var(--accent-red)",
+        "amber"   => "var(--accent-amber)",
+        _         => "var(--text-primary)"
+    };
+}

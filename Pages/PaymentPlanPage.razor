@@ -1,0 +1,330 @@
+@page "/payment-plan"
+@inject FinanceService Finance
+@inject PaymentStrategyService Strategy
+@implements IDisposable
+
+<PageTitle>Payment Plan — Finance Tracker</PageTitle>
+
+<!-- Header -->
+<div class="mb-5 flex items-center justify-between flex-wrap gap-3">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-800">Payment Plan</h1>
+        <p class="text-slate-500 text-sm">@DateTime.Today.ToString("MMM d") → @_windowEnd.ToString("MMM d, yyyy") · pay-in-full plan</p>
+    </div>
+    <div class="flex items-center gap-3 flex-wrap">
+        <div class="flex items-center gap-2">
+            <span class="text-xs text-slate-500">Window:</span>
+            @foreach (var days in new[] { 30, 60, 90 })
+            {
+                <button @onclick="() => SetWindow(days)"
+                        class="px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors @(_windowDays == days ? "bg-blue-700 text-white" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50")">
+                    @days days
+                </button>
+            }
+        </div>
+        <div class="flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-3 py-1.5 shadow-sm">
+            <span class="text-xs text-slate-500 whitespace-nowrap">Reserve/check:</span>
+            <button @onclick="DecrReserve" class="text-slate-500 hover:text-slate-800 font-bold px-1 text-sm leading-none">−</button>
+            <span class="text-sm font-semibold text-slate-700 w-16 text-center">@_reserveAmount.ToString("C0")</span>
+            <button @onclick="IncrReserve" class="text-slate-500 hover:text-slate-800 font-bold px-1 text-sm leading-none">+</button>
+        </div>
+    </div>
+</div>
+
+<!-- Current balance pill -->
+@if (_currentBalance != 0)
+{
+    <div class="mb-4 flex items-center gap-2">
+        <span class="text-xs text-slate-500">Current balance:</span>
+        <span class="text-sm font-semibold px-2.5 py-0.5 rounded-full @(_currentBalance >= 0 ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700")">
+            @_currentBalance.ToString("C")
+        </span>
+        @if (_currentBalance < 0)
+        {
+            <span class="text-xs text-orange-600">— deficit reduces your first paycheck's available funds</span>
+        }
+        else
+        {
+            <span class="text-xs text-slate-400">— carried into your first paycheck</span>
+        }
+    </div>
+}
+
+@if (!_hasData)
+{
+    <div class="bg-amber-50 border border-amber-200 rounded-xl p-6 text-center">
+        <div class="text-3xl mb-2">📅</div>
+        <p class="text-amber-800 font-medium">No upcoming income or bills in this window</p>
+        <p class="text-amber-600 text-sm mt-1">Add future income and bills with due dates in the next @_windowDays days.</p>
+    </div>
+}
+else
+{
+    <!-- Summary cards -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-5">
+        <div class="bg-white rounded-xl shadow-sm p-4 text-center">
+            <div class="text-xs text-slate-500 mb-1">Incoming</div>
+            <div class="text-xl font-bold text-green-700">@_plan!.TotalIncome.ToString("C")</div>
+            <div class="text-xs text-slate-400 mt-0.5">@_plan.Allocations.Count paycheck@(_plan.Allocations.Count != 1 ? "s" : "")</div>
+        </div>
+        <div class="bg-white rounded-xl shadow-sm p-4 text-center">
+            <div class="text-xs text-slate-500 mb-1">Bills Due</div>
+            <div class="text-xl font-bold text-blue-700">@_plan.TotalBills.ToString("C")</div>
+        </div>
+        <div class="bg-white rounded-xl shadow-sm p-4 text-center border-l-4 @(_plan.SurplusDeficit >= 0 ? "border-emerald-400" : "border-red-400")">
+            <div class="text-xs text-slate-500 mb-1">Net After Bills</div>
+            <div class="text-xl font-bold @(_plan.SurplusDeficit >= 0 ? "text-emerald-700" : "text-red-600")">@_plan.SurplusDeficit.ToString("C")</div>
+        </div>
+        @if (_dailyForecast > 0)
+        {
+            <div class="bg-white rounded-xl shadow-sm p-4 text-center border-l-4 @(_plan.TotalForecastedNet >= 0 ? "border-emerald-400" : "border-amber-400")">
+                <div class="text-xs text-slate-500 mb-1">After Spending</div>
+                <div class="text-xl font-bold @(_plan.TotalForecastedNet >= 0 ? "text-emerald-700" : "text-amber-600")">@_plan.TotalForecastedNet.ToString("C")</div>
+                <div class="text-xs text-slate-400 mt-0.5">~@_dailyForecast.ToString("C")/day avg</div>
+            </div>
+        }
+        else
+        {
+            <div class="bg-white rounded-xl shadow-sm p-4 text-center">
+                <div class="text-xs text-slate-500 mb-1">Surplus</div>
+                <div class="text-xl font-bold @(_plan.SurplusDeficit >= 0 ? "text-emerald-700" : "text-red-600")">@_plan.SurplusDeficit.ToString("C")</div>
+            </div>
+        }
+    </div>
+
+    <!-- Status banner -->
+    @if (_plan.HasInsufficientFunds)
+    {
+        <div class="mb-5 rounded-xl border bg-red-50 border-red-200 p-4 flex items-start gap-3">
+            <span class="text-xl mt-0.5">⚠️</span>
+            <div>
+                <div class="text-sm font-semibold text-red-800">Some bills can't be covered this window</div>
+                <div class="text-xs text-red-700 mt-1">Bills shown as deferred couldn't be paid in full from any upcoming paycheck. Try lowering your per-paycheck reserve, or check if a bill's due date can be adjusted.</div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="mb-5 rounded-xl border bg-emerald-50 border-emerald-200 p-3 flex items-center gap-3">
+            <span class="text-lg">✅</span>
+            <div class="text-sm font-semibold text-emerald-800">All bills covered in full this window</div>
+        </div>
+    }
+
+    <!-- Paycheck cards -->
+    <div class="space-y-4">
+        @foreach (var alloc in _plan.Allocations)
+        {
+            var hasBills = alloc.BillPayments.Any();
+            var hasDeferred = alloc.DeferredBills.Any();
+            var hasCritical = alloc.CriticalBills.Any();
+            var showFooter = alloc.LivingReserve > 0 || alloc.SpendingForecast > 0 || alloc.Remaining > 0;
+
+            <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+
+                <!-- Paycheck header -->
+                <div class="px-5 py-4 flex items-center justify-between bg-slate-50 border-b border-slate-100">
+                    <div>
+                        <div class="text-sm font-semibold text-slate-800">@alloc.PaycheckSource</div>
+                        <div class="text-xs text-slate-500">@alloc.PaycheckDate.ToString("dddd, MMMM d")</div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-base font-bold text-green-700">@alloc.PaycheckAmount.ToString("C")</div>
+                        @if (alloc.CarryOver > 0)
+                        {
+                            <div class="text-xs text-slate-400">+ @alloc.CarryOver.ToString("C") carried in</div>
+                        }
+                        else if (alloc.CarryOver < 0)
+                        {
+                            <div class="text-xs text-red-500">@(Math.Abs(alloc.CarryOver).ToString("C")) deficit absorbed</div>
+                        }
+                    </div>
+                </div>
+
+                <!-- Bills to pay in full -->
+                @if (hasBills)
+                {
+                    <div class="px-5 py-3">
+                        <div class="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2.5">Pay from this check</div>
+                        <div class="space-y-2">
+                            @foreach (var bp in alloc.BillPayments)
+                            {
+                                <div class="flex items-center justify-between">
+                                    <div class="flex items-center gap-2.5 min-w-0">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0"></span>
+                                        <span class="text-sm text-slate-800 truncate">@bp.BillName</span>
+                                        @if (!string.IsNullOrEmpty(bp.BillCategory))
+                                        {
+                                            <span class="text-xs text-slate-400 flex-shrink-0">@bp.BillCategory</span>
+                                        }
+                                    </div>
+                                    <span class="text-sm font-semibold text-emerald-700 ml-4 flex-shrink-0">@bp.AllocatedAmount.ToString("C")</span>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+
+                @if (!hasBills && !hasDeferred)
+                {
+                    <div class="px-5 py-3 text-sm text-slate-400 italic">No bills due before next paycheck</div>
+                }
+
+                <!-- Critical bills — High priority, genuinely can't afford -->
+                @if (hasCritical)
+                {
+                    <div class="px-5 py-3 border-t @(hasBills ? "border-slate-100" : "") bg-red-50">
+                        <div class="text-xs font-semibold text-red-600 uppercase tracking-wide mb-2.5">⚠ Must pay — not enough funds</div>
+                        <div class="space-y-2">
+                            @foreach (var cb in alloc.CriticalBills)
+                            {
+                                <div class="flex items-center justify-between">
+                                    <div class="flex items-center gap-2.5 min-w-0">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-red-500 flex-shrink-0"></span>
+                                        <span class="text-sm text-red-800 font-medium truncate">@cb.BillName</span>
+                                        @if (!string.IsNullOrEmpty(cb.BillCategory))
+                                        {
+                                            <span class="text-xs text-red-400 flex-shrink-0">@cb.BillCategory</span>
+                                        }
+                                    </div>
+                                    <span class="text-sm font-semibold text-red-700 ml-4 flex-shrink-0">@cb.BillTotal.ToString("C") short</span>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+
+                <!-- Deferred bills — Medium/Low priority, pushed to next check -->
+                @if (hasDeferred)
+                {
+                    <div class="px-5 py-3 border-t @(hasBills || hasCritical ? "border-slate-100" : "") bg-amber-50">
+                        <div class="text-xs font-semibold text-amber-600 uppercase tracking-wide mb-2.5">Deferred → next check</div>
+                        <div class="space-y-2">
+                            @foreach (var db in alloc.DeferredBills)
+                            {
+                                <div class="flex items-center justify-between">
+                                    <div class="flex items-center gap-2.5 min-w-0">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-amber-400 flex-shrink-0"></span>
+                                        <span class="text-sm text-slate-700 truncate">@db.BillName</span>
+                                        @if (!string.IsNullOrEmpty(db.BillCategory))
+                                        {
+                                            <span class="text-xs text-slate-400 flex-shrink-0">@db.BillCategory</span>
+                                        }
+                                    </div>
+                                    <span class="text-sm text-amber-700 ml-4 flex-shrink-0">@db.BillTotal.ToString("C") needed</span>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+
+                <!-- Footer: reserve / spending / carry forward -->
+                @if (showFooter)
+                {
+                    <div class="px-5 py-3 border-t border-slate-100 bg-slate-50">
+                        <div class="space-y-1.5">
+                            @if (alloc.LivingReserve > 0)
+                            {
+                                <div class="flex items-center justify-between text-xs">
+                                    <span class="text-slate-500">Living reserve</span>
+                                    <span class="text-slate-600 font-medium">@alloc.LivingReserve.ToString("C")</span>
+                                </div>
+                            }
+                            @if (alloc.SpendingForecast > 0)
+                            {
+                                <div class="flex items-center justify-between text-xs">
+                                    <span class="text-amber-600">~@alloc.ForecastDays-day spending (@alloc.DailySpendingRate.ToString("C")/day, 7-day avg)</span>
+                                    <span class="text-amber-600 font-medium">−@alloc.SpendingForecast.ToString("C")</span>
+                                </div>
+                                <div class="flex items-center justify-between text-xs pt-1.5 mt-0.5 border-t border-slate-200">
+                                    <span class="text-slate-500 font-medium">Carry to next check</span>
+                                    <span class="font-bold @(alloc.CarryForward > 0 ? "text-emerald-700" : "text-slate-500")">
+                                        @alloc.CarryForward.ToString("C")
+                                    </span>
+                                </div>
+                            }
+                            else if (alloc.Remaining >= 0)
+                            {
+                                <div class="flex items-center justify-between text-xs">
+                                    <span class="text-slate-500 font-medium">Available for spending</span>
+                                    <span class="font-bold @(alloc.Remaining > 0 ? "text-emerald-700" : "text-slate-400")">
+                                        @alloc.Remaining.ToString("C")
+                                    </span>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private int _windowDays = 60;
+    private decimal _reserveAmount = 300;
+    private DateTime _windowEnd => DateTime.Today.AddDays(_windowDays);
+    private bool _hasData;
+    private decimal _currentBalance;
+    private decimal _dailyForecast;
+    private PaymentScheduleResult? _plan;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Finance.EnsureLoadedAsync();
+        Finance.OnChanged += OnDataChanged;
+        Compute();
+    }
+
+    private void OnDataChanged() => InvokeAsync(() => { Compute(); StateHasChanged(); });
+    public void Dispose() => Finance.OnChanged -= OnDataChanged;
+
+    private void SetWindow(int days) { _windowDays = days; Compute(); }
+    private void DecrReserve() { _reserveAmount = Math.Max(0, _reserveAmount - 25); Compute(); }
+    private void IncrReserve() { _reserveAmount = Math.Min(2000, _reserveAmount + 25); Compute(); }
+
+    private void Compute()
+    {
+        var today = DateTime.Today;
+        var windowEnd = _windowEnd;
+
+        _currentBalance = Finance.GetCurrentBalance();
+
+        var futureIncomes = Finance.Incomes
+            .Where(i => i.Date.Date > today.AddDays(1) && i.Date.Date <= windowEnd)
+            .ToList();
+
+        var recurringFuture = Finance.GetUpcomingRecurringOccurrences(_windowDays)
+            .Where(x => x.Date.Date > today && x.Date.Date <= windowEnd)
+            .Select(x => new Income { Date = x.Date, Amount = x.Schedule.Amount, Source = x.Schedule.Source })
+            .ToList();
+
+        var allIncomes = futureIncomes.Concat(recurringFuture).OrderBy(i => i.Date).ToList();
+
+        var seen = new HashSet<string>();
+        var occurrences = new List<BillOccurrence>();
+        var cursor = new DateTime(today.Year, today.Month, 1);
+        var windowEndMonth = new DateTime(windowEnd.Year, windowEnd.Month, 1);
+        while (cursor <= windowEndMonth)
+        {
+            foreach (var occ in Finance.GetOccurrencesForMonth(cursor.Month, cursor.Year))
+            {
+                if (occ.DueDate.Date >= today && occ.DueDate.Date <= windowEnd
+                    && !occ.IsFullyPaid && seen.Add(occ.Key))
+                    occurrences.Add(occ);
+            }
+            cursor = cursor.AddMonths(1);
+        }
+        occurrences = occurrences.OrderBy(o => o.DueDate).ToList();
+
+        _hasData = allIncomes.Any() && occurrences.Any();
+        if (!_hasData) return;
+
+        _dailyForecast = Finance.GetDailySpendingForecast(7);
+
+        _plan = Strategy.ComputePlan(
+            allIncomes, occurrences, _reserveAmount,
+            _dailyForecast, windowEnd,
+            _currentBalance);
+    }
+}

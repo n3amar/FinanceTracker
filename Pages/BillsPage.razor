@@ -1,0 +1,528 @@
+@page "/bills"
+@inject FinanceService Finance
+@implements IDisposable
+
+<PageTitle>Bills — Finance Tracker</PageTitle>
+
+<div class="mb-6 flex items-center justify-between flex-wrap gap-3">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-800">Bills</h1>
+        <p class="text-slate-500 text-sm">Manage recurring and one-time bills</p>
+    </div>
+    <div class="flex items-center gap-4">
+        <div class="flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-3 py-1.5 shadow-sm">
+            <button @onclick="PrevMonth" class="text-slate-500 hover:text-slate-800 font-bold px-1">‹</button>
+            <span class="text-sm font-semibold text-slate-700 w-28 text-center">@_viewMonth.ToString("MMMM yyyy")</span>
+            <button @onclick="NextMonth" class="text-slate-500 hover:text-slate-800 font-bold px-1">›</button>
+        </div>
+        <div class="text-right">
+            <div class="text-xs text-slate-500">Owed / Paid</div>
+            <div class="text-xl font-bold text-blue-700">
+                @Finance.GetTotalBillsOwed(_m, _y).ToString("C")
+                <span class="text-slate-400 font-normal text-base">/ @Finance.GetTotalBillsPaid(_m, _y).ToString("C")</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Monthly Budget Summary -->
+@{
+    var monthReceived = Finance.GetReceivedIncome(_m, _y);
+    var monthTotalIncome = Finance.GetTotalIncome(_m, _y);
+    var monthPaid = Finance.GetTotalBillsPaid(_m, _y);
+    var monthExpenses = Finance.GetTotalExpenses(_m, _y);
+    var currentBalance = Finance.GetCurrentBalance();
+    var hasPending = monthTotalIncome > monthReceived;
+}
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+    <div class="bg-white rounded-xl shadow-sm p-3 text-center">
+        <div class="text-xs text-slate-500 mb-0.5">Received So Far</div>
+        <div class="text-lg font-bold text-green-700">@monthReceived.ToString("C")</div>
+        @if (hasPending)
+        {
+            <div class="text-xs text-slate-400">@monthTotalIncome.ToString("C") expected</div>
+        }
+    </div>
+    <div class="bg-white rounded-xl shadow-sm p-3 text-center">
+        <div class="text-xs text-slate-500 mb-0.5">Bills Paid</div>
+        <div class="text-lg font-bold text-blue-700">@monthPaid.ToString("C")</div>
+    </div>
+    <div class="bg-white rounded-xl shadow-sm p-3 text-center">
+        <div class="text-xs text-slate-500 mb-0.5">Other Spending</div>
+        <div class="text-lg font-bold text-amber-700">@monthExpenses.ToString("C")</div>
+    </div>
+    <div class="bg-white rounded-xl shadow-sm p-3 text-center border-l-4 @(currentBalance >= 0 ? "border-emerald-500" : "border-red-500")">
+        <div class="text-xs text-slate-500 mb-0.5">Running Balance</div>
+        <div class="text-lg font-bold @(currentBalance >= 0 ? "text-emerald-700" : "text-red-600")">@currentBalance.ToString("C")</div>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <!-- Add Bill Form -->
+    <div class="bg-white rounded-xl shadow-sm p-5">
+        <h2 class="text-sm font-semibold text-slate-700 mb-4">Add Bill</h2>
+        <div class="space-y-3">
+            <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Bill Name</label>
+                <input type="text" @bind="_form.Name"
+                       class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                       placeholder="e.g. Rent, Netflix" />
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Category</label>
+                <select @bind="_form.Category" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    @foreach (var cat in Bill.Categories)
+                    {
+                        <option value="@cat">@cat</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Amount (per occurrence)</label>
+                <div class="relative">
+                    <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-medium">$</span>
+                    <input type="number" step="0.01" min="0" @bind="_form.MonthlyAmount"
+                           class="w-full pl-7 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                           placeholder="0.00" />
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Priority</label>
+                <select @bind="_form.Priority" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <option value="High">🔴 High — must pay (rent, tuition, loans)</option>
+                    <option value="Medium">🟡 Medium — important (utilities, insurance)</option>
+                    <option value="Low">⚪ Low — flexible (subscriptions, optional)</option>
+                </select>
+            </div>
+            <div class="flex items-start gap-2 py-1">
+                <input type="checkbox" id="allowPartial" @bind="_form.AllowPartialPayment"
+                       class="mt-0.5 accent-blue-600" />
+                <label for="allowPartial" class="text-xs text-slate-600 leading-snug cursor-pointer">
+                    Allow partial payments
+                    <span class="block text-slate-400">Uncheck for bills like rent that should always be paid in full from one paycheck.</span>
+                </label>
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Recurrence</label>
+                <select @bind="_form.RecurrenceType" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <option value="Monthly">Monthly</option>
+                    <option value="BiWeekly">Every 2 Weeks</option>
+                    <option value="OneTime">One-Time</option>
+                </select>
+            </div>
+            @if (_form.RecurrenceType == RecurrenceType.Monthly)
+            {
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">Due Day of Month</label>
+                    <input type="number" min="1" max="31" @bind="_form.DueDay"
+                           class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                           placeholder="1" />
+                </div>
+            }
+            else if (_form.RecurrenceType == RecurrenceType.BiWeekly)
+            {
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">First Due Date</label>
+                    <input type="date" @bind="_form.BiWeeklyStartDate"
+                           class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                    <p class="text-xs text-slate-400 mt-0.5">Repeats every 14 days from this date.</p>
+                </div>
+            }
+            else
+            {
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">One-Time Due Date</label>
+                    <input type="date" @bind="_form.OneTimeDueDate"
+                           class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                </div>
+            }
+            <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Notes (optional)</label>
+                <input type="text" @bind="_form.Notes"
+                       class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                       placeholder="Account number, URL..." />
+            </div>
+            @if (!string.IsNullOrEmpty(_error))
+            {
+                <p class="text-red-600 text-xs">@_error</p>
+            }
+            <button @onclick="AddBill" class="w-full bg-blue-700 hover:bg-blue-800 text-white font-semibold py-2 rounded-lg text-sm transition-colors">
+                + Add Bill
+            </button>
+        </div>
+    </div>
+
+    <!-- Bills List -->
+    <div class="lg:col-span-2 space-y-3">
+        @if (!_bills.Any())
+        {
+            <div class="bg-white rounded-xl shadow-sm p-10 text-center text-slate-400">
+                <div class="text-4xl mb-2">📄</div>
+                <p class="text-sm">No bills for this month. Add a bill or navigate to a different month.</p>
+            </div>
+        }
+        @foreach (var bill in _bills)
+        {
+            // All variables declared at top of foreach, before any HTML tags
+            var occs = _occurrences.Where(o => o.Bill.Id == bill.Id).ToList();
+            var isBiWeekly = bill.RecurrenceType == RecurrenceType.BiWeekly;
+            var totalOwed = occs.Sum(o => o.Bill.MonthlyAmount);
+            var totalPaid = occs.Sum(o => o.PaidAmount);
+            var totalRemaining = occs.Sum(o => o.Remaining);
+            var allPaid = occs.Count > 0 && occs.All(o => o.IsFullyPaid);
+            var firstDue = occs.FirstOrDefault()?.DueDate ?? bill.GetDueDate(_m, _y);
+            var isOverdue = !allPaid && firstDue.Date < DateTime.Today && _viewMonth.Year == DateTime.Today.Year && _viewMonth.Month == DateTime.Today.Month;
+            // Non-biweekly: pre-compute single occurrence vars to avoid @{} in markup
+            var singleOcc = isBiWeekly ? null : occs.FirstOrDefault();
+            var singleKey = singleOcc?.Key ?? "";
+            var singlePct = singleOcc is { Bill.MonthlyAmount: > 0 }
+                ? (int)Math.Min(100, singleOcc.PaidAmount / singleOcc.Bill.MonthlyAmount * 100) : 0;
+            var singleMonthPayments = singleOcc != null
+                ? bill.Payments.Where(p => p.Month == _m && p.Year == _y && p.OccurrenceDate == null).OrderBy(p => p.PaidDate).ToList()
+                : new List<BillPayment>();
+            var weeklyPlanWeeks = 0;
+            var weeklyPlanAmount = 0m;
+            var showWeeklyPlan = false;
+            if (!isBiWeekly && singleOcc != null && !allPaid && singleOcc.Remaining > 0)
+            {
+                var daysLeft = (firstDue.Date - DateTime.Today).TotalDays;
+                if (daysLeft > 0)
+                {
+                    weeklyPlanWeeks = (int)Math.Ceiling(daysLeft / 7);
+                    weeklyPlanAmount = Math.Round(singleOcc.Remaining / weeklyPlanWeeks, 2);
+                    showWeeklyPlan = true;
+                }
+            }
+
+            <div class="bg-white rounded-xl shadow-sm p-4 border @(isOverdue ? "border-red-200" : allPaid ? "border-emerald-200" : "border-slate-200")">
+                <div class="flex items-start justify-between mb-2">
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="text-sm font-semibold text-slate-800">@bill.Name</span>
+                            <span class="text-xs px-2 py-0.5 rounded-full @(bill.Priority == BillPriority.High ? "bg-red-100 text-red-700" : bill.Priority == BillPriority.Low ? "bg-slate-100 text-slate-500" : "bg-amber-100 text-amber-700")">
+                                @(bill.Priority == BillPriority.High ? "🔴 High" : bill.Priority == BillPriority.Low ? "⚪ Low" : "🟡 Medium")
+                            </span>
+                            @if (isBiWeekly)
+                            {
+                                <span class="text-xs px-2 py-0.5 rounded-full bg-purple-100 text-purple-700">Every 2 Weeks</span>
+                            }
+                            else if (bill.RecurrenceType == RecurrenceType.Monthly)
+                            {
+                                <span class="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">Recurring</span>
+                                <span class="text-xs px-2 py-0.5 rounded-full @(allPaid ? "bg-emerald-100 text-emerald-700" : isOverdue ? "bg-red-100 text-red-700" : "bg-blue-100 text-blue-700")">
+                                    @(allPaid ? "Paid" : isOverdue ? "Overdue" : $"Due {firstDue:MMM d}")
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="text-xs px-2 py-0.5 rounded-full @(allPaid ? "bg-emerald-100 text-emerald-700" : isOverdue ? "bg-red-100 text-red-700" : "bg-blue-100 text-blue-700")">
+                                    @(allPaid ? "Paid" : isOverdue ? "Overdue" : $"Due {firstDue:MMM d}")
+                                </span>
+                            }
+                        </div>
+                        <div class="text-xs text-slate-500 mt-0.5">@bill.Category@(!string.IsNullOrWhiteSpace(bill.Notes) ? $" · {bill.Notes}" : "")</div>
+                    </div>
+                    <div class="text-right flex-shrink-0 ml-4">
+                        <div class="text-base font-bold text-slate-800">@totalOwed.ToString("C")</div>
+                        <div class="text-xs text-slate-500">@totalPaid.ToString("C") paid · @totalRemaining.ToString("C") left</div>
+                    </div>
+                </div>
+
+                @if (isBiWeekly)
+                {
+                    <div class="space-y-3 mt-2">
+                        @foreach (var occ in occs)
+                        {
+                            // Occurrence vars at top of inner foreach, before any HTML
+                            var occKey = occ.Key;
+                            var occPaid = occ.PaidAmount;
+                            var occRemaining = occ.Remaining;
+                            var occIsPaid = occ.IsFullyPaid;
+                            var occOverdue = !occIsPaid && occ.DueDate.Date < DateTime.Today && _viewMonth.Year == DateTime.Today.Year && _viewMonth.Month == DateTime.Today.Month;
+                            var occPct = occ.Bill.MonthlyAmount > 0 ? (int)Math.Min(100, occPaid / occ.Bill.MonthlyAmount * 100) : 0;
+                            var occPayments = bill.Payments.Where(p => p.OccurrenceDate?.Date == occ.DueDate.Date).ToList();
+
+                            <div class="pl-3 border-l-2 @(occIsPaid ? "border-emerald-400" : occOverdue ? "border-red-400" : "border-blue-300")">
+                                <div class="flex items-center justify-between mb-1">
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-xs font-semibold text-slate-700">@occ.DueDate.ToString("MMM d")</span>
+                                        <span class="text-xs px-1.5 py-0.5 rounded-full @(occIsPaid ? "bg-emerald-100 text-emerald-700" : occOverdue ? "bg-red-100 text-red-700" : "bg-blue-100 text-blue-700")">
+                                            @(occIsPaid ? "Paid" : occOverdue ? "Overdue" : "Due")
+                                        </span>
+                                    </div>
+                                    <span class="text-xs font-semibold text-slate-600">@occ.Bill.MonthlyAmount.ToString("C")</span>
+                                </div>
+
+                                <div class="w-full bg-slate-200 rounded-full h-1 mb-2">
+                                    <div class="h-1 rounded-full @(occIsPaid ? "bg-emerald-500" : occOverdue ? "bg-red-500" : "bg-blue-500")"
+                                         style="width: @occPct%"></div>
+                                </div>
+
+                                @if (!occIsPaid)
+                                {
+                                    <div class="flex items-center gap-2">
+                                        <div class="relative w-28">
+                                            <span class="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 text-xs">$</span>
+                                            <input type="number" step="0.01" min="0.01"
+                                                   placeholder="@occRemaining.ToString("F2")"
+                                                   @onchange="e => OnPayAmountChange(occKey, e.Value?.ToString())"
+                                                   class="w-full pl-5 pr-2 py-1 border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                                        </div>
+                                        <button @onclick="() => PayPartial(occ)"
+                                                class="px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg whitespace-nowrap">
+                                            Pay Amount
+                                        </button>
+                                        <button @onclick="() => PayFull(occ)"
+                                                class="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg whitespace-nowrap">
+                                            Pay Full (@occRemaining.ToString("C"))
+                                        </button>
+                                        @if (occOverdue)
+                                        {
+                                            <button @onclick="() => PayFull(occ)"
+                                                    class="px-2 py-1 bg-slate-400 hover:bg-slate-500 text-white text-xs font-semibold rounded-lg whitespace-nowrap"
+                                                    title="Mark this occurrence as handled so it no longer shows as overdue">
+                                                Mark Settled
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="text-xs text-emerald-600 font-medium">✓ Paid</span>
+                                }
+
+                                @if (occPayments.Any())
+                                {
+                                    <div class="mt-1 space-y-0.5">
+                                        @foreach (var pmt in occPayments.OrderBy(p => p.PaidDate))
+                                        {
+                                            <div class="flex justify-between text-xs text-slate-500">
+                                                <span>@pmt.PaidDate.ToString("MMM d")</span>
+                                                <span>@pmt.Amount.ToString("C")</span>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+
+                    <div class="mt-3 pt-3 border-t border-slate-100 flex justify-end">
+                        <button @onclick="() => DeleteBill(bill.Id)"
+                                class="text-red-400 hover:text-red-600 text-xs transition-colors px-2 py-1">
+                            Delete Bill
+                        </button>
+                    </div>
+                }
+                else if (singleOcc != null)
+                {
+                    <div class="w-full bg-slate-200 rounded-full h-1.5 mb-3">
+                        <div class="h-1.5 rounded-full @(allPaid ? "bg-emerald-500" : isOverdue ? "bg-red-500" : "bg-blue-500")"
+                             style="width: @singlePct%"></div>
+                    </div>
+
+                    @if (showWeeklyPlan)
+                    {
+                        <div class="mb-3 px-3 py-2 bg-blue-50 rounded-lg text-xs text-blue-800 flex items-center justify-between gap-2">
+                            <span>
+                                <span class="font-semibold">@singleOcc!.Remaining.ToString("C") remaining</span>
+                                &nbsp;·&nbsp;
+                                <span class="font-semibold">@weeklyPlanAmount.ToString("C")/week</span>
+                                &nbsp;for @weeklyPlanWeeks week@(weeklyPlanWeeks == 1 ? "" : "s") to pay off by due date
+                            </span>
+                            <span class="text-blue-500 flex-shrink-0">due @firstDue.ToString("MMM d")</span>
+                        </div>
+                    }
+
+                    <div class="flex items-center gap-2">
+                        @if (!allPaid)
+                        {
+                            <div class="flex items-center gap-2 flex-1">
+                                <div class="relative w-32">
+                                    <span class="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 text-xs">$</span>
+                                    <input type="number" step="0.01" min="0.01"
+                                           placeholder="@singleOcc.Remaining.ToString("F2")"
+                                           @onchange="e => OnPayAmountChange(singleKey, e.Value?.ToString())"
+                                           class="w-full pl-5 pr-2 py-1.5 border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                                </div>
+                                <button @onclick="() => PayPartial(singleOcc)"
+                                        class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap">
+                                    Pay Amount
+                                </button>
+                                <button @onclick="() => PayFull(singleOcc)"
+                                        class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap">
+                                    Pay Full (@singleOcc.Remaining.ToString("C"))
+                                </button>
+                                @if (isOverdue)
+                                {
+                                    <button @onclick="() => PayFull(singleOcc)"
+                                            class="px-3 py-1.5 bg-slate-400 hover:bg-slate-500 text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap"
+                                            title="Mark this bill as handled so it no longer shows as overdue">
+                                        Mark Settled
+                                    </button>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <span class="text-xs text-emerald-600 font-medium">✓ Fully paid for @_viewMonth.ToString("MMMM")</span>
+                        }
+                        <button @onclick="() => DeleteBill(bill.Id)"
+                                class="ml-auto text-red-400 hover:text-red-600 text-xs transition-colors px-2 py-1 flex-shrink-0">
+                            Delete
+                        </button>
+                    </div>
+
+                    @if (singleMonthPayments.Any())
+                    {
+                        <div class="mt-2 pt-2 border-t border-slate-100">
+                            <div class="text-xs text-slate-400 mb-1">Payments for @_viewMonth.ToString("MMMM"):</div>
+                            @foreach (var pmt in singleMonthPayments)
+                            {
+                                <div class="flex justify-between text-xs text-slate-600">
+                                    <span>@pmt.PaidDate.ToString("MMM d")</span>
+                                    <span class="font-medium">@pmt.Amount.ToString("C")</span>
+                                </div>
+                            }
+                        </div>
+                    }
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private DateTime _viewMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private int _m => _viewMonth.Month;
+    private int _y => _viewMonth.Year;
+
+    private Bill _form = new();
+    private string _error = "";
+    private List<Bill> _bills = [];
+    private List<BillOccurrence> _occurrences = [];
+    private Dictionary<string, decimal?> _payAmounts = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Finance.EnsureLoadedAsync();
+        Finance.OnChanged += OnDataChanged;
+        RefreshList();
+    }
+
+    private void OnDataChanged() => InvokeAsync(() => { RefreshList(); StateHasChanged(); });
+
+    public void Dispose() => Finance.OnChanged -= OnDataChanged;
+
+    private void PrevMonth() { _viewMonth = _viewMonth.AddMonths(-1); RefreshList(); }
+    private void NextMonth() { _viewMonth = _viewMonth.AddMonths(1); RefreshList(); }
+
+    private void RefreshList()
+    {
+        _occurrences = Finance.GetOccurrencesForMonth(_m, _y);
+        var billIds = _occurrences.Select(o => o.Bill.Id).Distinct().ToHashSet();
+        _bills = Finance.Bills
+            .Where(b => b.IsActive && billIds.Contains(b.Id))
+            .OrderBy(b => b.Priority)
+            .ThenBy(b => _occurrences.Where(o => o.Bill.Id == b.Id).Min(o => o.DueDate))
+            .ToList();
+        foreach (var occ in _occurrences)
+            _payAmounts.TryAdd(occ.Key, null);
+    }
+
+    private void OnPayAmountChange(string key, string? raw)
+    {
+        _payAmounts[key] = decimal.TryParse(raw, out var v) && v > 0 ? v : null;
+    }
+
+    private async Task AddBill()
+    {
+        _error = "";
+        if (string.IsNullOrWhiteSpace(_form.Name)) { _error = "Bill name is required."; return; }
+        if (_form.MonthlyAmount <= 0) { _error = "Amount must be greater than zero."; return; }
+
+        switch (_form.RecurrenceType)
+        {
+            case RecurrenceType.Monthly:
+                if (_form.DueDay < 1 || _form.DueDay > 31) { _error = "Due day must be between 1 and 31."; return; }
+                break;
+            case RecurrenceType.BiWeekly:
+                if (!_form.BiWeeklyStartDate.HasValue) { _error = "Select a first due date for bi-weekly billing."; return; }
+                break;
+            case RecurrenceType.OneTime:
+                if (!_form.OneTimeDueDate.HasValue) { _error = "Select a due date for one-time bills."; return; }
+                break;
+        }
+
+        // For monthly bills, if this month's due date has already passed, start next month
+        DateTime? startDate = null;
+        if (_form.RecurrenceType == RecurrenceType.Monthly)
+        {
+            var today = DateTime.Today;
+            var dueThisMonth = new DateTime(today.Year, today.Month,
+                Math.Min(_form.DueDay, DateTime.DaysInMonth(today.Year, today.Month)));
+            var startMonth = dueThisMonth <= today
+                ? new DateTime(today.Year, today.Month, 1).AddMonths(1)
+                : new DateTime(today.Year, today.Month, 1);
+            startDate = startMonth;
+        }
+
+        await Finance.AddBillAsync(new Bill
+        {
+            Name = _form.Name.Trim(),
+            Category = _form.Category,
+            MonthlyAmount = _form.MonthlyAmount,
+            Priority = _form.Priority,
+            AllowPartialPayment = _form.AllowPartialPayment,
+            RecurrenceType = _form.RecurrenceType,
+            DueDay = _form.RecurrenceType == RecurrenceType.Monthly ? _form.DueDay : 1,
+            BiWeeklyStartDate = _form.RecurrenceType == RecurrenceType.BiWeekly ? _form.BiWeeklyStartDate : null,
+            OneTimeDueDate = _form.RecurrenceType == RecurrenceType.OneTime ? _form.OneTimeDueDate : null,
+            Notes = _form.Notes.Trim(),
+            StartDate = startDate
+        });
+
+        _form = new Bill();
+        RefreshList();
+    }
+
+    private async Task PayFull(BillOccurrence occ)
+    {
+        if (occ.Remaining <= 0) return;
+        await MakePayment(occ, occ.Remaining);
+    }
+
+    private async Task PayPartial(BillOccurrence occ)
+    {
+        if (!_payAmounts.TryGetValue(occ.Key, out var amount) || amount is null or <= 0)
+        {
+            _error = $"Enter an amount for {occ.Bill.Name} before clicking Pay Amount.";
+            return;
+        }
+        _error = "";
+        await MakePayment(occ, amount.Value);
+        _payAmounts[occ.Key] = null;
+    }
+
+    private async Task MakePayment(BillOccurrence occ, decimal amount)
+    {
+        await Finance.AddBillPaymentAsync(occ.Bill.Id, new BillPayment
+        {
+            BillId = occ.Bill.Id,
+            Amount = amount,
+            PaidDate = DateTime.Today,
+            Month = _m,
+            Year = _y,
+            OccurrenceDate = occ.IsBiWeekly ? occ.DueDate : null
+        });
+        RefreshList();
+    }
+
+    private async Task DeleteBill(Guid id)
+    {
+        await Finance.DeleteBillAsync(id);
+        var keysToRemove = _payAmounts.Keys.Where(k => k.StartsWith(id.ToString())).ToList();
+        foreach (var k in keysToRemove) _payAmounts.Remove(k);
+        RefreshList();
+    }
+}

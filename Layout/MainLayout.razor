@@ -1,0 +1,29 @@
+@inherits LayoutComponentBase
+
+<div style="display:flex;height:100vh;overflow:hidden;background-color:var(--bg-base);">
+
+    <!-- Sidebar -->
+    <aside style="width:220px;flex-shrink:0;display:flex;flex-direction:column;background-color:var(--bg-surface);border-right:1px solid var(--border);">
+
+        <!-- Wordmark -->
+        <div style="padding:24px 20px 20px;border-bottom:1px solid var(--border);">
+            <div style="font-family:'Syne',sans-serif;font-size:1.35rem;font-weight:800;letter-spacing:-0.05em;color:var(--text-primary);line-height:1;">
+                LEDGER
+            </div>
+            <div style="font-family:'DM Mono',monospace;font-size:0.65rem;color:var(--text-muted);margin-top:5px;letter-spacing:0.08em;">
+                @DateTime.Now.ToString("MMM yyyy").ToUpper()
+            </div>
+        </div>
+
+        <NavMenu />
+
+    </aside>
+
+    <!-- Main content -->
+    <main style="flex:1;overflow-y:auto;background-color:var(--bg-base);">
+        <div style="padding:28px 28px;max-width:1280px;margin:0 auto;">
+            @Body
+        </div>
+    </main>
+
+</div>

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <title>Ledger — Finance Tracker</title>
+    <base href="/" />
+    <link rel="preload" id="webassembly" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Mono:ital,wght@0,400;0,500;1,400&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: { DEFAULT: '#1d4ed8', light: '#3b82f6', dark: '#1e3a8a' }
+                    }
+                }
+            }
+        }
+    </script>
+    <link rel="stylesheet" href="css/app.css" />
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <script src="js/chart.min.js"></script>
+    <script type="importmap"></script>
+</head>
+<body style="background-color:#09090e;color:#eeeef5;margin:0;">
+    <div id="app">
+        <div style="display:flex;align-items:center;justify-content:center;height:100vh;flex-direction:column;gap:12px;">
+            <div style="font-family:'Syne',sans-serif;font-size:1.75rem;font-weight:800;letter-spacing:-0.04em;color:#eeeef5;">LEDGER</div>
+            <div style="font-family:'DM Mono',monospace;font-size:0.7rem;color:#22d97a;letter-spacing:0.15em;">INITIALIZING...</div>
+        </div>
+    </div>
+    <div id="blazor-error-ui"
+         class="fixed bottom-4 left-1/2 -translate-x-1/2 bg-red-600 text-white px-6 py-3 rounded-lg shadow-xl z-50 flex items-center gap-3"
+         style="display:none">
+        <span>An unhandled error has occurred.</span>
+        <a href="." class="underline font-semibold">Reload</a>
+        <span class="dismiss cursor-pointer text-lg leading-none">&times;</span>
+    </div>
+    <script src="js/interop.js"></script>
+    <script src="_framework/blazor.webassembly.js"></script>
+</body>
+</html>

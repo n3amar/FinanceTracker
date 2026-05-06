@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <title>Ledger — Finance Tracker</title>
+    <base href="/" />
+    <link href="_framework/dotnet.kj0nxy2cwp.js" rel="preload" as="script" fetchpriority="high" crossorigin="anonymous" integrity="sha256-gAtVe/qaIcwoQL3ZDIhp0Hlszj2TLn4usJMEB3w/064=" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Mono:ital,wght@0,400;0,500;1,400&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: { DEFAULT: '#1d4ed8', light: '#3b82f6', dark: '#1e3a8a' }
+                    }
+                }
+            }
+        }
+    </script>
+    <link rel="stylesheet" href="css/app.css" />
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <script src="js/chart.min.js"></script>
+    <script type="importmap">{
+  "imports": {
+    "./_content/Microsoft.DotNet.HotReload.WebAssembly.Browser/Microsoft.DotNet.HotReload.WebAssembly.Browser.lib.module.js": "./_content/Microsoft.DotNet.HotReload.WebAssembly.Browser/Microsoft.DotNet.HotReload.WebAssembly.Browser.99zm1jdh75.lib.module.js",
+    "./_framework/blazor.webassembly.js": "./_framework/blazor.webassembly.66stpp682q.js",
+    "./_framework/dotnet.js": "./_framework/dotnet.kj0nxy2cwp.js",
+    "./_framework/dotnet.native.js": "./_framework/dotnet.native.mx9wzm9o5h.js",
+    "./_framework/dotnet.runtime.js": "./_framework/dotnet.runtime.2zl32tp6ah.js",
+    "./js/chart.min.js": "./js/chart.min.aiip7bg9y3.js",
+    "./js/interop.js": "./js/interop.5xesndi6q6.js",
+    "./lib/bootstrap/dist/js/bootstrap.js": "./lib/bootstrap/dist/js/bootstrap.6jb4rtq6tt.js",
+    "./lib/bootstrap/dist/js/bootstrap.bundle.min.js": "./lib/bootstrap/dist/js/bootstrap.bundle.min.493y06b0oq.js",
+    "./lib/bootstrap/dist/js/bootstrap.bundle.js": "./lib/bootstrap/dist/js/bootstrap.bundle.uzsf70it53.js",
+    "./lib/bootstrap/dist/js/bootstrap.esm.js": "./lib/bootstrap/dist/js/bootstrap.esm.9u13tyzz4r.js",
+    "./lib/bootstrap/dist/js/bootstrap.esm.min.js": "./lib/bootstrap/dist/js/bootstrap.esm.min.jj8uyg4cgr.js",
+    "./lib/bootstrap/dist/js/bootstrap.min.js": "./lib/bootstrap/dist/js/bootstrap.min.63fj8s7r0e.js"
+  },
+  "scopes": {},
+  "integrity": {
+    "./_content/Microsoft.DotNet.HotReload.WebAssembly.Browser/Microsoft.DotNet.HotReload.WebAssembly.Browser.99zm1jdh75.lib.module.js": "sha256-A8e6zZwhOqf7lDQqbbCYcAUv4wGE9aQxOo4WyYxR//0=",
+    "./_content/Microsoft.DotNet.HotReload.WebAssembly.Browser/Microsoft.DotNet.HotReload.WebAssembly.Browser.lib.module.js": "sha256-A8e6zZwhOqf7lDQqbbCYcAUv4wGE9aQxOo4WyYxR//0=",
+    "./_framework/blazor.webassembly.66stpp682q.js": "sha256-3lCWrko3zwspV40aQhs2S/IMkRSarnHRKIdkHhuXIBA=",
+    "./_framework/blazor.webassembly.js": "sha256-3lCWrko3zwspV40aQhs2S/IMkRSarnHRKIdkHhuXIBA=",
+    "./_framework/dotnet.js": "sha256-gAtVe/qaIcwoQL3ZDIhp0Hlszj2TLn4usJMEB3w/064=",
+    "./_framework/dotnet.kj0nxy2cwp.js": "sha256-gAtVe/qaIcwoQL3ZDIhp0Hlszj2TLn4usJMEB3w/064=",
+    "./_framework/dotnet.native.js": "sha256-tlrn00yvndmJzhFdKpELUlytdgWFyGFdTWjI10bgILU=",
+    "./_framework/dotnet.native.mx9wzm9o5h.js": "sha256-tlrn00yvndmJzhFdKpELUlytdgWFyGFdTWjI10bgILU=",
+    "./_framework/dotnet.runtime.2zl32tp6ah.js": "sha256-/ndm/PF1BeBT5mXzYAES79wNK5sIZIQKAGcUqPL9ZP8=",
+    "./_framework/dotnet.runtime.js": "sha256-/ndm/PF1BeBT5mXzYAES79wNK5sIZIQKAGcUqPL9ZP8=",
+    "./js/chart.min.aiip7bg9y3.js": "sha256-DiMmxoaAcr7BWSdgxnKQQ8ruopYKK0bO5qIZKqxqv/A=",
+    "./js/chart.min.js": "sha256-DiMmxoaAcr7BWSdgxnKQQ8ruopYKK0bO5qIZKqxqv/A=",
+    "./js/interop.5xesndi6q6.js": "sha256-iaUCHkI7aioislmEg7bg9qok5E7cbofc9k9TdMdeXaU=",
+    "./js/interop.js": "sha256-iaUCHkI7aioislmEg7bg9qok5E7cbofc9k9TdMdeXaU=",
+    "./lib/bootstrap/dist/js/bootstrap.6jb4rtq6tt.js": "sha256-nj2mo3yrIzODyQN0SvaivMIunrMiiGQEepgfUPcBhl0=",
+    "./lib/bootstrap/dist/js/bootstrap.bundle.js": "sha256-igeMI3X+znsADOxxuBORANKLFu/oWYGTJ0x36Let2O4=",
+    "./lib/bootstrap/dist/js/bootstrap.bundle.min.493y06b0oq.js": "sha256-CDOy6cOibCWEdsRiZuaHf8dSGGJRYuBGC+mjoJimHGw=",
+    "./lib/bootstrap/dist/js/bootstrap.bundle.min.js": "sha256-CDOy6cOibCWEdsRiZuaHf8dSGGJRYuBGC+mjoJimHGw=",
+    "./lib/bootstrap/dist/js/bootstrap.bundle.uzsf70it53.js": "sha256-igeMI3X+znsADOxxuBORANKLFu/oWYGTJ0x36Let2O4=",
+    "./lib/bootstrap/dist/js/bootstrap.esm.9u13tyzz4r.js": "sha256-795a5csvWNTVqeic+a1wtW+7iPfVk6uQo74bnGyJ6q8=",
+    "./lib/bootstrap/dist/js/bootstrap.esm.js": "sha256-795a5csvWNTVqeic+a1wtW+7iPfVk6uQo74bnGyJ6q8=",
+    "./lib/bootstrap/dist/js/bootstrap.esm.min.jj8uyg4cgr.js": "sha256-QZdFT1ZNdly4rmgUBtXmXFS9BU1FTa+sPe6h794sFRQ=",
+    "./lib/bootstrap/dist/js/bootstrap.esm.min.js": "sha256-QZdFT1ZNdly4rmgUBtXmXFS9BU1FTa+sPe6h794sFRQ=",
+    "./lib/bootstrap/dist/js/bootstrap.js": "sha256-nj2mo3yrIzODyQN0SvaivMIunrMiiGQEepgfUPcBhl0=",
+    "./lib/bootstrap/dist/js/bootstrap.min.63fj8s7r0e.js": "sha256-3gQJhtmj7YnV1fmtbVcnAV6eI4ws0Tr48bVZCThtCGQ=",
+    "./lib/bootstrap/dist/js/bootstrap.min.js": "sha256-3gQJhtmj7YnV1fmtbVcnAV6eI4ws0Tr48bVZCThtCGQ="
+  }
+}</script>
+</head>
+<body style="background-color:#09090e;color:#eeeef5;margin:0;">
+    <div id="app">
+        <div style="display:flex;align-items:center;justify-content:center;height:100vh;flex-direction:column;gap:12px;">
+            <div style="font-family:'Syne',sans-serif;font-size:1.75rem;font-weight:800;letter-spacing:-0.04em;color:#eeeef5;">LEDGER</div>
+            <div style="font-family:'DM Mono',monospace;font-size:0.7rem;color:#22d97a;letter-spacing:0.15em;">INITIALIZING...</div>
+        </div>
+    </div>
+    <div id="blazor-error-ui"
+         class="fixed bottom-4 left-1/2 -translate-x-1/2 bg-red-600 text-white px-6 py-3 rounded-lg shadow-xl z-50 flex items-center gap-3"
+         style="display:none">
+        <span>An unhandled error has occurred.</span>
+        <a href="." class="underline font-semibold">Reload</a>
+        <span class="dismiss cursor-pointer text-lg leading-none">&times;</span>
+    </div>
+    <script src="js/interop.js"></script>
+    <script src="_framework/blazor.webassembly.js"></script>
+</body>
+</html>

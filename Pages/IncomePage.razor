@@ -1,0 +1,346 @@
+@page "/income"
+@inject FinanceService Finance
+@using FinanceTracker.Models
+
+<PageTitle>Income — Finance Tracker</PageTitle>
+
+<div class="mb-6 flex items-center justify-between flex-wrap gap-3">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-800">Income</h1>
+        <p class="text-slate-500 text-sm">Track every paycheck and income source</p>
+    </div>
+    <div class="flex items-center gap-4">
+        <div class="flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-3 py-1.5 shadow-sm">
+            <button @onclick="PrevMonth" class="text-slate-500 hover:text-slate-800 font-bold px-1">‹</button>
+            <span class="text-sm font-semibold text-slate-700 w-28 text-center">@_viewMonth.ToString("MMMM yyyy")</span>
+            <button @onclick="NextMonth" class="text-slate-500 hover:text-slate-800 font-bold px-1">›</button>
+        </div>
+        <div class="text-right">
+            <div class="text-xs text-slate-500">@_viewMonth.ToString("MMMM") Income</div>
+            <div class="text-2xl font-bold text-green-700">@Finance.GetTotalIncome(_m, _y).ToString("C")</div>
+        </div>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <!-- Left column: Add form + Recurring Schedules -->
+    <div class="space-y-6">
+        <!-- Add Income Form -->
+        <div class="bg-white rounded-xl shadow-sm p-5">
+            <h2 class="text-sm font-semibold text-slate-700 mb-4">Add Income</h2>
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">Amount</label>
+                    <div class="relative">
+                        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-medium">$</span>
+                        <input type="number" step="0.01" min="0" @bind="_form.Amount"
+                               class="w-full pl-7 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                               placeholder="0.00" />
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">Source / Description</label>
+                    <input type="text" @bind="_form.Source"
+                           class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                           placeholder="e.g. Paycheck, Freelance" />
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">Date Received</label>
+                    <input type="date" @bind="_form.Date"
+                           class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">Notes (optional)</label>
+                    <input type="text" @bind="_form.Notes"
+                           class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                           placeholder="Any notes..." />
+                </div>
+                @if (!string.IsNullOrEmpty(_error))
+                {
+                    <p class="text-red-600 text-xs">@_error</p>
+                }
+                <button @onclick="AddIncome"
+                        class="w-full bg-blue-700 hover:bg-blue-800 text-white font-semibold py-2 rounded-lg text-sm transition-colors">
+                    + Add Income
+                </button>
+            </div>
+        </div>
+
+        <!-- Recurring Schedules -->
+        <div class="bg-white rounded-xl shadow-sm p-5">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-sm font-semibold text-slate-700">Recurring Schedules</h2>
+                <button @onclick="() => _showAddSchedule = !_showAddSchedule"
+                        class="text-xs px-2 py-1 bg-blue-700 hover:bg-blue-800 text-white rounded-lg transition-colors">
+                    @(_showAddSchedule ? "Cancel" : "+ Add")
+                </button>
+            </div>
+
+            @if (_showAddSchedule)
+            {
+                <div class="space-y-2 mb-4 pb-4 border-b border-slate-200">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-600 mb-1">Source</label>
+                        <input type="text" @bind="_scheduleForm.Source" placeholder="e.g. Employer, Client"
+                               class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-600 mb-1">Amount per paycheck</label>
+                        <div class="relative">
+                            <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-medium">$</span>
+                            <input type="number" step="0.01" min="0" @bind="_scheduleForm.Amount"
+                                   class="w-full pl-7 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                   placeholder="0.00" />
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-600 mb-1">Frequency</label>
+                        <select @bind="_scheduleForm.Frequency"
+                                class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="@IncomeFrequency.Weekly">Weekly</option>
+                            <option value="@IncomeFrequency.BiWeekly">Bi-Weekly</option>
+                            <option value="@IncomeFrequency.Monthly">Monthly</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-600 mb-1">First / next pay date</label>
+                        <input type="date" @bind="_scheduleForm.StartDate"
+                               class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                    </div>
+                    @if (!string.IsNullOrEmpty(_scheduleError))
+                    {
+                        <p class="text-red-600 text-xs">@_scheduleError</p>
+                    }
+                    <button @onclick="AddSchedule"
+                            class="w-full bg-blue-700 hover:bg-blue-800 text-white font-semibold py-2 rounded-lg text-sm transition-colors">
+                        Save Schedule
+                    </button>
+                </div>
+            }
+
+            @if (_recurringIncomes.Any())
+            {
+                <div class="space-y-2">
+                    @foreach (var ri in _recurringIncomes)
+                    {
+                        var freqLabel = ri.Frequency switch
+                        {
+                            IncomeFrequency.Weekly => "weekly",
+                            IncomeFrequency.BiWeekly => "bi-weekly",
+                            _ => "monthly"
+                        };
+                        <div class="flex items-center justify-between py-1.5 @(ri.IsActive ? "" : "opacity-50")">
+                            <div>
+                                <div class="text-sm font-medium text-slate-800">@ri.Source</div>
+                                <div class="text-xs text-slate-500">@ri.Amount.ToString("C") · @freqLabel</div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button @onclick="() => ToggleScheduleActive(ri)"
+                                        class="text-xs px-1.5 py-0.5 rounded border @(ri.IsActive ? "border-slate-300 text-slate-500 hover:bg-slate-100" : "border-blue-300 text-blue-600 hover:bg-blue-50") transition-colors">
+                                    @(ri.IsActive ? "pause" : "resume")
+                                </button>
+                                <button @onclick="() => DeleteSchedule(ri.Id)"
+                                        class="text-red-400 hover:text-red-600 text-xs">✕</button>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+            else if (!_showAddSchedule)
+            {
+                <p class="text-xs text-slate-400 text-center py-2">No schedules yet. Add your pay frequency to auto-suggest income entries.</p>
+            }
+        </div>
+    </div>
+
+    <!-- Right column: Upcoming suggestions + Income History -->
+    <div class="lg:col-span-2 space-y-4">
+        <!-- Upcoming from recurring schedules -->
+        @if (_upcomingSuggestions.Any())
+        {
+            <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-4">
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="text-sm font-semibold text-emerald-800">Upcoming from Schedules</h3>
+                    <span class="text-xs text-emerald-600">next 45 days</span>
+                </div>
+                <div class="space-y-1.5">
+                    @foreach (var item in _upcomingSuggestions)
+                    {
+                        var daysAway = (item.Date.Date - DateTime.Today).Days;
+                        var whenLabel = daysAway == 0 ? "Today" : daysAway == 1 ? "Tomorrow" : $"in {daysAway} days";
+                        <div class="flex items-center justify-between py-1.5 border-b border-emerald-100 last:border-0">
+                            <div>
+                                <div class="text-sm font-medium text-slate-800">@item.Schedule.Source</div>
+                                <div class="text-xs text-slate-500">@item.Date.ToString("dddd, MMMM d") · @whenLabel</div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-sm font-semibold text-emerald-700">@item.Schedule.Amount.ToString("C")</span>
+                                <button @onclick="() => LogRecurring(item.Schedule, item.Date)"
+                                        class="text-xs px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-colors">
+                                    Log
+                                </button>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
+        <!-- Income History -->
+        <div class="bg-white rounded-xl shadow-sm p-5">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-sm font-semibold text-slate-700">Income History</h2>
+                <div class="flex gap-2">
+                    <button @onclick="() => SetView(false)"
+                            class="px-3 py-1 text-xs rounded-full font-medium @(_allTime ? "bg-slate-100 text-slate-600" : "bg-blue-700 text-white")">
+                        @_viewMonth.ToString("MMM yyyy")
+                    </button>
+                    <button @onclick="() => SetView(true)"
+                            class="px-3 py-1 text-xs rounded-full font-medium @(_allTime ? "bg-blue-700 text-white" : "bg-slate-100 text-slate-600")">
+                        All Time
+                    </button>
+                </div>
+            </div>
+
+            @if (_displayed.Any())
+            {
+                <div class="space-y-2">
+                    @foreach (var inc in _displayed)
+                    {
+                        <div class="flex items-center justify-between px-4 py-3 rounded-lg bg-slate-50 border border-slate-200 group">
+                            <div>
+                                <div class="text-sm font-semibold text-slate-800">@inc.Source</div>
+                                <div class="text-xs text-slate-500">@inc.Date.ToString("dddd, MMMM d, yyyy")</div>
+                                @if (!string.IsNullOrWhiteSpace(inc.Notes))
+                                {
+                                    <div class="text-xs text-slate-400 italic">@inc.Notes</div>
+                                }
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <div class="text-base font-bold text-green-700">@inc.Amount.ToString("C")</div>
+                                <button @onclick="() => DeleteIncome(inc.Id)"
+                                        class="opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-600 text-xs transition-opacity">
+                                    ✕
+                                </button>
+                            </div>
+                        </div>
+                    }
+                </div>
+                <div class="mt-4 pt-3 border-t border-slate-200 flex justify-between text-sm">
+                    <span class="text-slate-500">Total (@_displayed.Count entries)</span>
+                    <span class="font-bold text-green-700">@_displayed.Sum(i => i.Amount).ToString("C")</span>
+                </div>
+            }
+            else
+            {
+                <div class="text-center py-12 text-slate-400">
+                    <div class="text-4xl mb-2">💵</div>
+                    <p class="text-sm">No income recorded yet. Add your first entry!</p>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private DateTime _viewMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private int _m => _viewMonth.Month;
+    private int _y => _viewMonth.Year;
+    private bool _allTime;
+    private Income _form = new();
+    private string _error = "";
+    private List<Income> _displayed = [];
+    private List<RecurringIncome> _recurringIncomes = [];
+    private List<(RecurringIncome Schedule, DateTime Date)> _upcomingSuggestions = [];
+    private bool _showAddSchedule;
+    private RecurringIncome _scheduleForm = new();
+    private string _scheduleError = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Finance.EnsureLoadedAsync();
+        RefreshList();
+    }
+
+    private void PrevMonth() { _viewMonth = _viewMonth.AddMonths(-1); if (!_allTime) RefreshList(); }
+    private void NextMonth() { _viewMonth = _viewMonth.AddMonths(1); if (!_allTime) RefreshList(); }
+    private void SetView(bool allTime) { _allTime = allTime; RefreshList(); }
+
+    private void RefreshList()
+    {
+        _displayed = _allTime
+            ? Finance.Incomes.OrderByDescending(i => i.Date).ToList()
+            : Finance.Incomes.Where(i => i.Date.Month == _m && i.Date.Year == _y).OrderByDescending(i => i.Date).ToList();
+        _recurringIncomes = Finance.RecurringIncomes.ToList();
+        _upcomingSuggestions = Finance.GetUpcomingRecurringOccurrences();
+    }
+
+    private async Task AddIncome()
+    {
+        _error = "";
+        if (_form.Amount <= 0) { _error = "Amount must be greater than zero."; return; }
+        if (string.IsNullOrWhiteSpace(_form.Source)) { _error = "Please enter a source."; return; }
+
+        await Finance.AddIncomeAsync(new Income
+        {
+            Amount = _form.Amount,
+            Source = _form.Source.Trim(),
+            Date = _form.Date,
+            Notes = _form.Notes.Trim()
+        });
+
+        _form = new Income();
+        RefreshList();
+    }
+
+    private async Task DeleteIncome(Guid id)
+    {
+        await Finance.DeleteIncomeAsync(id);
+        RefreshList();
+    }
+
+    private async Task AddSchedule()
+    {
+        _scheduleError = "";
+        if (_scheduleForm.Amount <= 0) { _scheduleError = "Amount must be greater than zero."; return; }
+        if (string.IsNullOrWhiteSpace(_scheduleForm.Source)) { _scheduleError = "Please enter a source."; return; }
+
+        await Finance.AddRecurringIncomeAsync(new RecurringIncome
+        {
+            Source = _scheduleForm.Source.Trim(),
+            Amount = _scheduleForm.Amount,
+            Frequency = _scheduleForm.Frequency,
+            StartDate = _scheduleForm.StartDate,
+            Notes = _scheduleForm.Notes.Trim()
+        });
+
+        _scheduleForm = new RecurringIncome();
+        _showAddSchedule = false;
+        RefreshList();
+    }
+
+    private async Task DeleteSchedule(Guid id)
+    {
+        await Finance.DeleteRecurringIncomeAsync(id);
+        RefreshList();
+    }
+
+    private async Task ToggleScheduleActive(RecurringIncome ri)
+    {
+        ri.IsActive = !ri.IsActive;
+        await Finance.UpdateRecurringIncomeAsync(ri);
+        RefreshList();
+    }
+
+    private async Task LogRecurring(RecurringIncome schedule, DateTime date)
+    {
+        await Finance.AddIncomeAsync(new Income
+        {
+            Amount = schedule.Amount,
+            Source = schedule.Source,
+            Date = date,
+            Notes = schedule.Notes
+        });
+        RefreshList();
+    }
+}

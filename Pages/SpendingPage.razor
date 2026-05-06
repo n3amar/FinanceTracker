@@ -1,0 +1,497 @@
+@page "/spending"
+@inject FinanceService Finance
+
+<PageTitle>Daily Spending — Finance Tracker</PageTitle>
+
+<div class="mb-6 flex items-center justify-between flex-wrap gap-3">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-800">Daily Spending</h1>
+        <p class="text-slate-500 text-sm">Track every purchase and expense</p>
+    </div>
+    <div class="flex items-center gap-4">
+        <div class="flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-3 py-1.5 shadow-sm">
+            <button @onclick="PrevMonth" class="text-slate-500 hover:text-slate-800 font-bold px-1">‹</button>
+            <span class="text-sm font-semibold text-slate-700 w-28 text-center">@_viewMonth.ToString("MMMM yyyy")</span>
+            <button @onclick="NextMonth" class="text-slate-500 hover:text-slate-800 font-bold px-1">›</button>
+        </div>
+        <div class="text-right">
+            <div class="text-xs text-slate-500">@_viewMonth.ToString("MMMM") total</div>
+            <div class="text-2xl font-bold text-amber-700">@Finance.GetTotalExpenses(_m, _y).ToString("C")</div>
+            @if (_pace.DaysElapsed > 0 && _m == DateTime.Today.Month && _y == DateTime.Today.Year)
+            {
+                <div class="text-xs text-slate-400 mt-0.5">On pace for @_pace.Projected.ToString("C") this month</div>
+            }
+        </div>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <!-- Add Expense Form -->
+    <div class="bg-white rounded-xl shadow-sm p-5">
+        <h2 class="text-sm font-semibold text-slate-700 mb-4">Add Expense</h2>
+        <div class="space-y-3">
+            <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Amount</label>
+                <div class="relative">
+                    <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-medium">$</span>
+                    <input type="number" step="0.01" min="0" @bind="_form.Amount"
+                           class="w-full pl-7 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                           placeholder="0.00" />
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Category</label>
+                <select @bind="_form.Category" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    @foreach (var cat in Finance.Categories)
+                    {
+                        <option value="@cat.Name">@cat.Icon @cat.Name</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Description</label>
+                <input type="text" @bind="_form.Description"
+                       class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                       placeholder="e.g. Groceries, Gas" />
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Date</label>
+                <input type="date" @bind="_form.Date"
+                       class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            @if (!string.IsNullOrEmpty(_error))
+            {
+                <p class="text-red-600 text-xs">@_error</p>
+            }
+            <button @onclick="AddExpense" class="w-full bg-blue-700 hover:bg-blue-800 text-white font-semibold py-2 rounded-lg text-sm transition-colors">
+                + Add Expense
+            </button>
+        </div>
+
+        <!-- Category totals with budget overlay -->
+        @if (_byCategory.Any())
+        {
+            <div class="mt-5 pt-4 border-t border-slate-200">
+                <div class="text-xs font-semibold text-slate-600 mb-2">This Month by Category</div>
+                <div class="space-y-2">
+                    @foreach (var kv in _byCategory.OrderByDescending(x => x.Value))
+                    {
+                        var budgetLimit = _budgets.ContainsKey(kv.Key) ? _budgets[kv.Key] : 0m;
+                        var hasBudget = budgetLimit > 0;
+                        var barPct = hasBudget
+                            ? (int)Math.Min(100, kv.Value / budgetLimit * 100)
+                            : (_monthTotal > 0 ? (int)(kv.Value / _monthTotal * 100) : 0);
+                        var barColor = hasBudget
+                            ? (kv.Value >= budgetLimit ? "bg-red-500" : kv.Value >= budgetLimit * 0.8m ? "bg-amber-400" : "bg-emerald-500")
+                            : "bg-blue-500";
+                        <div>
+                            <div class="flex justify-between items-center text-xs text-slate-600 mb-0.5">
+                                <span>@kv.Key</span>
+                                <div class="flex items-center gap-1.5">
+                                    @if (_editingBudgetCategory == kv.Key)
+                                    {
+                                        <input type="number" step="1" min="0" @bind="_budgetEditAmount"
+                                               class="w-16 px-1 py-0.5 border border-blue-400 rounded text-xs text-right focus:outline-none" />
+                                        <button @onclick="() => SaveBudget(kv.Key)" class="text-emerald-600 font-bold text-xs">✓</button>
+                                        <button @onclick="CancelBudgetEdit" class="text-slate-400 text-xs">✗</button>
+                                    }
+                                    else
+                                    {
+                                        <span class="font-medium">
+                                            @kv.Value.ToString("C")
+                                            @if (hasBudget)
+                                            {
+                                                <span class="text-slate-400"> / @budgetLimit.ToString("C")</span>
+                                            }
+                                        </span>
+                                        @if (hasBudget && kv.Value > budgetLimit)
+                                        {
+                                            <span class="text-red-500 font-semibold">over</span>
+                                        }
+                                        <button @onclick="() => StartBudgetEdit(kv.Key)" title="Set budget limit"
+                                                class="text-slate-300 hover:text-blue-500 transition-colors">✏</button>
+                                    }
+                                </div>
+                            </div>
+                            <div class="w-full bg-slate-200 rounded-full h-1.5">
+                                <div class="h-1.5 rounded-full @barColor transition-all" style="width:@barPct%"></div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
+        <!-- Manage Categories -->
+        <div class="mt-4 pt-4 border-t border-slate-200">
+            <button @onclick="ToggleManageCategories"
+                    class="w-full flex items-center justify-between text-xs font-semibold text-slate-600 hover:text-blue-700 transition-colors">
+                <span>⚙ Manage Categories</span>
+                <span class="text-slate-400">@(_showManageCategories ? "▲" : "▼")</span>
+            </button>
+
+            @if (_showManageCategories)
+            {
+                <div class="mt-3 space-y-1">
+                    @foreach (var cat in Finance.Categories)
+                    {
+                        @if (_editingCategoryId == cat.Id)
+                        {
+                            <div class="flex items-center gap-1.5 bg-blue-50 border border-blue-200 rounded-lg px-2 py-1.5">
+                                <input @bind="_catEditIcon" maxlength="4"
+                                       class="w-10 px-1 py-0.5 border border-slate-300 rounded text-sm text-center focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                       placeholder="🏷" />
+                                <input @bind="_catEditName"
+                                       class="flex-1 px-2 py-0.5 border border-slate-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                       placeholder="Category name" />
+                                <button @onclick="() => SaveCategoryEdit(cat.Id)" class="text-emerald-600 font-bold text-xs hover:text-emerald-700">✓</button>
+                                <button @onclick="CancelCategoryEdit" class="text-slate-400 text-xs hover:text-slate-600">✗</button>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-slate-50 group">
+                                <span class="text-sm">@cat.Icon <span class="text-xs text-slate-700 ml-1">@cat.Name</span></span>
+                                <div class="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                    <button @onclick="() => StartCategoryEdit(cat)" title="Edit"
+                                            class="text-slate-400 hover:text-blue-600 text-xs">✏</button>
+                                    <button @onclick="() => DeleteCategory(cat.Id)" title="Delete"
+                                            class="text-slate-400 hover:text-red-500 text-xs">✕</button>
+                                </div>
+                            </div>
+                        }
+                    }
+
+                    <!-- Add new category -->
+                    <div class="mt-2 pt-2 border-t border-slate-100">
+                        <div class="text-xs font-medium text-slate-500 mb-1.5">Add Category</div>
+                        <div class="flex items-center gap-1.5">
+                            <input @bind="_newCatIcon" maxlength="4"
+                                   class="w-10 px-1 py-1 border border-slate-300 rounded text-sm text-center focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                   placeholder="🏷" />
+                            <input @bind="_newCatName"
+                                   @onkeydown="OnNewCatKeyDown"
+                                   class="flex-1 px-2 py-1 border border-slate-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                   placeholder="Category name" />
+                            <button @onclick="AddCategory"
+                                    class="px-2 py-1 bg-blue-700 hover:bg-blue-800 text-white text-xs rounded-lg font-medium transition-colors">
+                                +
+                            </button>
+                        </div>
+                        @if (!string.IsNullOrEmpty(_catError))
+                        {
+                            <p class="text-red-500 text-xs mt-1">@_catError</p>
+                        }
+                    </div>
+
+                    <button @onclick="ResetCategories"
+                            class="mt-2 text-xs text-slate-400 hover:text-slate-600 underline w-full text-left">
+                        Reset to defaults
+                    </button>
+                </div>
+            }
+        </div>
+    </div>
+
+    <!-- Expense List -->
+    <div class="lg:col-span-2 bg-white rounded-xl shadow-sm p-5">
+        <div class="flex items-center justify-between mb-4">
+            <h2 class="text-sm font-semibold text-slate-700">Expenses</h2>
+            <div class="flex gap-2">
+                <button @onclick='() => SetView("today")'
+                        class="px-3 py-1 text-xs rounded-full font-medium @(_view == "today" ? "bg-blue-700 text-white" : "bg-slate-100 text-slate-600")">
+                    Today
+                </button>
+                <button @onclick='() => SetView("week")'
+                        class="px-3 py-1 text-xs rounded-full font-medium @(_view == "week" ? "bg-blue-700 text-white" : "bg-slate-100 text-slate-600")">
+                    This Week
+                </button>
+                <button @onclick='() => SetView("month")'
+                        class="px-3 py-1 text-xs rounded-full font-medium @(_view == "month" ? "bg-blue-700 text-white" : "bg-slate-100 text-slate-600")">
+                    This Month
+                </button>
+            </div>
+        </div>
+
+        @if (_displayed.Any())
+        {
+            @foreach (var dayGroup in _displayed.GroupBy(e => e.Date.Date).OrderByDescending(g => g.Key))
+            {
+                var dayTotal = dayGroup.Sum(e => e.Amount);
+                <div class="mb-4">
+                    <div class="flex justify-between items-center mb-2">
+                        <span class="text-xs font-semibold text-slate-500 uppercase tracking-wide">
+                            @(dayGroup.Key.Date == DateTime.Today ? "Today" : dayGroup.Key.Date == DateTime.Today.AddDays(-1) ? "Yesterday" : dayGroup.Key.ToString("dddd, MMMM d"))
+                        </span>
+                        <span class="text-xs font-semibold text-slate-700">@dayTotal.ToString("C")</span>
+                    </div>
+                    <div class="space-y-1.5">
+                        @foreach (var e in dayGroup.OrderByDescending(e => e.Amount))
+                        {
+                            @if (_editingExpenseId == e.Id)
+                            {
+                                <div class="px-3 py-3 rounded-lg bg-blue-50 border border-blue-300">
+                                    <div class="grid grid-cols-2 gap-2 mb-2">
+                                        <div>
+                                            <label class="text-xs text-slate-500">Amount</label>
+                                            <div class="relative">
+                                                <span class="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 text-xs">$</span>
+                                                <input type="number" step="0.01" min="0" @bind="_editForm.Amount"
+                                                       class="w-full pl-5 pr-2 py-1.5 border border-slate-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label class="text-xs text-slate-500">Category</label>
+                                            <select @bind="_editForm.Category"
+                                                    class="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-blue-500">
+                                                @foreach (var cat in Finance.Categories)
+                                                {
+                                                    <option value="@cat.Name">@cat.Icon @cat.Name</option>
+                                                }
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div class="grid grid-cols-2 gap-2 mb-2">
+                                        <div>
+                                            <label class="text-xs text-slate-500">Description</label>
+                                            <input type="text" @bind="_editForm.Description"
+                                                   class="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                                        </div>
+                                        <div>
+                                            <label class="text-xs text-slate-500">Date</label>
+                                            <input type="date" @bind="_editForm.Date"
+                                                   class="w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                                        </div>
+                                    </div>
+                                    <div class="flex gap-2 justify-end">
+                                        <button @onclick="CancelExpenseEdit"
+                                                class="px-3 py-1.5 text-xs bg-slate-100 text-slate-600 rounded-lg hover:bg-slate-200">
+                                            Cancel
+                                        </button>
+                                        <button @onclick="SaveExpenseEdit"
+                                                class="px-3 py-1.5 text-xs bg-blue-700 text-white rounded-lg hover:bg-blue-800">
+                                            Save
+                                        </button>
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="flex items-center justify-between px-3 py-2.5 rounded-lg bg-slate-50 border border-slate-200 group">
+                                    <div class="flex items-center gap-3">
+                                        <span class="text-lg">@CategoryIcon(e.Category)</span>
+                                        <div>
+                                            <div class="text-sm font-medium text-slate-800">@(string.IsNullOrWhiteSpace(e.Description) ? e.Category : e.Description)</div>
+                                            <div class="text-xs text-slate-400">@e.Category</div>
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <div class="text-sm font-bold text-slate-800">@e.Amount.ToString("C")</div>
+                                        <button @onclick="() => StartExpenseEdit(e)"
+                                                class="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-blue-600 text-xs transition-opacity">
+                                            ✏
+                                        </button>
+                                        <button @onclick="() => DeleteExpense(e.Id)"
+                                                class="opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-600 text-xs transition-opacity">
+                                            ✕
+                                        </button>
+                                    </div>
+                                </div>
+                            }
+                        }
+                    </div>
+                </div>
+            }
+            <div class="pt-3 border-t border-slate-200 flex justify-between text-sm">
+                <span class="text-slate-500">Total (@_displayed.Count entries)</span>
+                <span class="font-bold text-slate-800">@_displayed.Sum(e => e.Amount).ToString("C")</span>
+            </div>
+        }
+        else
+        {
+            <div class="text-center py-12 text-slate-400">
+                <div class="text-4xl mb-2">🛒</div>
+                <p class="text-sm">No expenses for this period.</p>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private DateTime _viewMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private int _m => _viewMonth.Month;
+    private int _y => _viewMonth.Year;
+    private string _view = "month";
+    private Expense _form = new();
+    private string _error = "";
+    private List<Expense> _displayed = [];
+    private Dictionary<string, decimal> _byCategory = [];
+    private decimal _monthTotal;
+    private Dictionary<string, decimal> _budgets = [];
+    private string? _editingBudgetCategory;
+    private decimal _budgetEditAmount;
+    private (decimal Projected, decimal DailyRate, int DaysElapsed, int DaysInMonth) _pace;
+    private Guid? _editingExpenseId;
+    private Expense _editForm = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Finance.EnsureLoadedAsync();
+        Refresh();
+    }
+
+    private void Refresh()
+    {
+        _byCategory = Finance.GetExpensesByCategory(_m, _y);
+        _monthTotal = _byCategory.Values.Sum();
+        _budgets = Finance.Budgets.ToDictionary(b => b.Category, b => b.MonthlyLimit);
+        _pace = Finance.GetSpendingPaceProjection(_m, _y);
+        _editingBudgetCategory = null;
+        _editingExpenseId = null;
+        RefreshList();
+    }
+
+    private void RefreshList()
+    {
+        _displayed = _view switch
+        {
+            "today" => Finance.Expenses.Where(e => e.Date.Date == DateTime.Today).ToList(),
+            "week" => Finance.Expenses.Where(e => e.Date.Date >= DateTime.Today.AddDays(-6)).ToList(),
+            _ => Finance.Expenses.Where(e => e.Date.Month == _m && e.Date.Year == _y).ToList()
+        };
+    }
+
+    private void PrevMonth() { _viewMonth = _viewMonth.AddMonths(-1); Refresh(); }
+    private void NextMonth() { _viewMonth = _viewMonth.AddMonths(1); Refresh(); }
+    private void SetView(string view) { _view = view; RefreshList(); }
+
+    private async Task AddExpense()
+    {
+        _error = "";
+        if (_form.Amount <= 0) { _error = "Amount must be greater than zero."; return; }
+
+        await Finance.AddExpenseAsync(new Expense
+        {
+            Amount = _form.Amount,
+            Category = _form.Category,
+            Description = _form.Description.Trim(),
+            Date = _form.Date,
+            Notes = _form.Notes.Trim()
+        });
+
+        var cat = _form.Category;
+        var date = _form.Date;
+        _form = new Expense { Category = cat, Date = date };
+        Refresh();
+    }
+
+    private async Task DeleteExpense(Guid id)
+    {
+        await Finance.DeleteExpenseAsync(id);
+        Refresh();
+    }
+
+    private void StartExpenseEdit(Expense e)
+    {
+        _editingExpenseId = e.Id;
+        _editForm = new Expense { Id = e.Id, Amount = e.Amount, Category = e.Category, Description = e.Description, Date = e.Date, Notes = e.Notes };
+    }
+
+    private void CancelExpenseEdit() => _editingExpenseId = null;
+
+    private async Task SaveExpenseEdit()
+    {
+        if (_editForm.Amount <= 0) return;
+        await Finance.UpdateExpenseAsync(_editForm);
+        _editingExpenseId = null;
+        Refresh();
+    }
+
+    private void StartBudgetEdit(string category)
+    {
+        _editingBudgetCategory = category;
+        _budgetEditAmount = _budgets.ContainsKey(category) ? _budgets[category] : 0m;
+    }
+
+    private void CancelBudgetEdit() => _editingBudgetCategory = null;
+
+    private async Task SaveBudget(string category)
+    {
+        if (_budgetEditAmount > 0)
+            await Finance.SetBudgetAsync(category, _budgetEditAmount);
+        else
+            await Finance.DeleteBudgetAsync(category);
+        _editingBudgetCategory = null;
+        Refresh();
+    }
+
+    private string CategoryIcon(string category)
+        => Finance.Categories.FirstOrDefault(c => c.Name == category)?.Icon ?? "💳";
+
+    // ── Category management ───────────────────────────────────────────────────
+
+    private bool _showManageCategories;
+    private Guid? _editingCategoryId;
+    private string _catEditName = "";
+    private string _catEditIcon = "";
+    private string _newCatName = "";
+    private string _newCatIcon = "💳";
+    private string _catError = "";
+
+    private void ToggleManageCategories() => _showManageCategories = !_showManageCategories;
+
+    private void StartCategoryEdit(SpendingCategory cat)
+    {
+        _editingCategoryId = cat.Id;
+        _catEditName = cat.Name;
+        _catEditIcon = cat.Icon;
+    }
+
+    private void CancelCategoryEdit() => _editingCategoryId = null;
+
+    private async Task SaveCategoryEdit(Guid id)
+    {
+        var name = _catEditName.Trim();
+        if (string.IsNullOrWhiteSpace(name)) return;
+        await Finance.UpdateCategoryAsync(id, name, string.IsNullOrWhiteSpace(_catEditIcon) ? "💳" : _catEditIcon.Trim());
+        _editingCategoryId = null;
+        Refresh();
+    }
+
+    private async Task DeleteCategory(Guid id)
+    {
+        await Finance.DeleteCategoryAsync(id);
+        Refresh();
+    }
+
+    private async Task AddCategory()
+    {
+        _catError = "";
+        var name = _newCatName.Trim();
+        if (string.IsNullOrWhiteSpace(name)) { _catError = "Enter a category name."; return; }
+        if (Finance.Categories.Any(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+        {
+            _catError = "A category with that name already exists.";
+            return;
+        }
+        await Finance.AddCategoryAsync(new SpendingCategory
+        {
+            Name = name,
+            Icon = string.IsNullOrWhiteSpace(_newCatIcon) ? "💳" : _newCatIcon.Trim()
+        });
+        _newCatName = "";
+        _newCatIcon = "💳";
+        Refresh();
+    }
+
+    private async Task OnNewCatKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await AddCategory();
+    }
+
+    private async Task ResetCategories()
+    {
+        await Finance.ResetCategoriesToDefaultAsync();
+        Refresh();
+    }
+}
